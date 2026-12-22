@@ -1,12 +1,24 @@
-# Lavalink application.yml — InstaLink plugin by Its2Pawan
+# Lavalink application.yml — with the InstaLink plugin by Its2Pawan (v1.0.4)
+#
+# Copy the parts you need into your real application.yml and merge them with
+# your existing sections — do not create duplicate `lavalink:` or `plugins:`
+# keys. Full guide: docs/SETUP.md
+#
+# IMPORTANT (JitPack install): before using a version below, open
+# https://jitpack.io/#Its2Pawan/InstaLink and confirm that version shows
+# "Status: ok". If the build does not exist yet, Lavalink will crash on
+# startup trying to download a JAR that is not there.
+
 server:
   port: 2333
   address: 0.0.0.0
 
 lavalink:
   server:
-    password: "change-this-password"
+    password: "change-me"          # your Lavalink password — keep it secret
     sources:
+      # InstaLink delegates these platforms to Lavalink's native sources,
+      # so keep them enabled:
       youtube: true
       soundcloud: true
       bandcamp: true
@@ -15,11 +27,15 @@ lavalink:
       nico: true
       http: true
       local: false
-  # JitPack se install karna ho to (GitHub par publish ke baad):
-  # plugins:
-  #   - dependency: "com.github.Its2Pawan:InstaLink:1.0.4"
-  #     repository: "https://jitpack.io"
+  # Install method 1 (recommended): Lavalink downloads InstaLink from JitPack.
+  # If you instead put InstaLink.jar in the plugins/ folder (method 2),
+  # remove this dependency — use only ONE method.
+  plugins:
+    - dependency: "com.github.Its2Pawan:InstaLink:v1.0.4"
+      repository: "https://jitpack.io"
 
+# InstaLink's own settings (top-level — this is NOT the same `plugins` list
+# as lavalink.plugins above; both are correct). All options are optional.
 plugins:
   instalink:
     enabled: true
@@ -28,4 +44,5 @@ plugins:
     allow-web-pages: true
     max-redirects: 5
     timeout-ms: 10000
-    allow-private-urls: false
+    instagram-embed-fallback: true
+    allow-private-urls: false      # TEST ONLY — never true on a public bot
