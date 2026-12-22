@@ -4,6 +4,7 @@
 // Docs: https://lavalink.dev/api/plugins
 plugins {
     java
+    `maven-publish`
     alias(libs.plugins.lavalink)
 }
 
@@ -60,6 +61,16 @@ tasks {
                 "Implementation-Version" to project.version,
                 "Implementation-Vendor" to "Its2Pawan"
             )
+        }
+    }
+}
+
+// Required for JitPack: jitpack.yml runs `gradle clean publishToMavenLocal`,
+// which only exists when maven-publish is applied with a publication.
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            from(components["java"])
         }
     }
 }
