@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.itspawan.instalink"
-version = "1.0.1"
+version = "1.0.2"
 
 lavalinkPlugin {
     name = "InstaLink"

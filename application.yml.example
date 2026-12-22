@@ -17,13 +17,13 @@ lavalink:
       local: false
   # JitPack se install karna ho to (GitHub par publish ke baad):
   # plugins:
-  #   - dependency: "com.github.Its2Pawan:InstaLink:1.0.0"
+  #   - dependency: "com.github.Its2Pawan:InstaLink:1.0.2"
   #     repository: "https://jitpack.io"
 
 plugins:
   instalink:
     enabled: true
-    user-agent: "InstaLink/1.0.0 (Its2Pawan; Lavalink plugin)"
+    user-agent: "InstaLink/1.0.2 (Its2Pawan; Lavalink plugin)"
     allow-hls: true
     allow-web-pages: true
     max-redirects: 5

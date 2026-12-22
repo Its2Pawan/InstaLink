@@ -6,7 +6,7 @@ stream Discord par bajne ke liye Lavalink ko deta hai. Noor music bot
 ke liye banaya gaya hai.
 
 **Author / owner: Its2Pawan** · Package: `com.itspawan.instalink` ·
-Source name: `instalink` · Version: 1.0.0 · Lavalink API: 4.0.6
+Source name: `instalink` · Version: 1.0.2 · Lavalink API: 4.0.6
 
 ## Kaise kaam karta hai
 
@@ -67,7 +67,7 @@ release/tag banao, phir Lavalink khud download kar lega:
 ```yml
 lavalink:
   plugins:
-    - dependency: "com.github.Its2Pawan:InstaLink:1.0.0"
+    - dependency: "com.github.Its2Pawan:InstaLink:1.0.2"
       repository: "https://jitpack.io"
 ```
 
@@ -84,7 +84,7 @@ lavalink:
 plugins:
   instalink:
     enabled: true
-    user-agent: "InstaLink/1.0.0 (Its2Pawan; Lavalink plugin)"
+    user-agent: "InstaLink/1.0.2 (Its2Pawan; Lavalink plugin)"
     allow-hls: true
     allow-web-pages: true
     max-redirects: 5
@@ -119,7 +119,7 @@ Note: `gradle/wrapper/gradle-wrapper.jar` binary hai, is repo me commit
 nahi hai — upar wali command se ban jayega. JitPack build `jitpack.yml`
 se SDKMAN Gradle 8.2 use karta hai, wrapper jar ki zaroorat nahi.
 
-Gradle plugin (`dev.arbjerg.lavalink.gradle-plugin` 1.0.15) manifest
+Gradle plugin (`dev.arbjerg.lavalink.gradle-plugin` 1.0.25) manifest
 `lavalink-plugins/InstaLink.properties` generate karta hai
 (name / version / path=com.itspawan.instalink).
 

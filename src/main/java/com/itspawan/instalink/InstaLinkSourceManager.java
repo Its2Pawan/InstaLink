@@ -59,7 +59,7 @@ import static com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity.
 public class InstaLinkSourceManager extends ProbingAudioSourceManager {
 
     private static final Logger log = LoggerFactory.getLogger(InstaLinkSourceManager.class);
-    private static final int MAX_PAGE_BYTES = 512 * 1024;
+    private static final int MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
     private final InstaLinkConfig config;
     private final ThreadLocalHttpInterfaceManager httpInterfaceManager;
@@ -122,7 +122,7 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
         }
 
         try {
-            return resolve(uri, identifier, PageMetadata.empty(), 0, format);
+            return resolve(canonical(uri, format), identifier, PageMetadata.empty(), 0, format, false);
         } catch (FriendlyException e) {
             throw e;
         } catch (Exception e) {
@@ -136,7 +136,7 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
      * content-type: audio/HLS -&gt; probe with Lavaplayer; HTML -&gt; extract
      * og:audio/JSON-LD/&lt;audio&gt; metadata and resolve the stream URL.
      */
-    private AudioItem resolve(URI uri, String originalUrl, PageMetadata pageMeta, int depth, UrlFormat format)
+    private AudioItem resolve(URI uri, String originalUrl, PageMetadata pageMeta, int depth, UrlFormat format, boolean embedTried)
             throws IOException, InterruptedException {
         if (depth > config.maxRedirects) {
             throw new FriendlyException("Too many redirects.", COMMON, null);
@@ -159,15 +159,21 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             response.body().close();
             if (location == null) throw new FriendlyException("Redirect without location.", COMMON, null);
             URI next = uri.resolve(location);
-            return resolve(next, originalUrl, pageMeta, depth + 1, format);
+            return resolve(next, originalUrl, pageMeta, depth + 1, format, embedTried);
         }
-        if (status == 404) {
+        if (status == 404 || status == 410) {
             response.body().close();
-            return AudioReference.NO_TRACK;
+            throw new FriendlyException("[" + format.label() + "] Link nahi mila (HTTP "
+                + status + ") — post delete ya private ho sakta hai, public link check karo.", COMMON, null);
         }
         if (status < 200 || status >= 300) {
             response.body().close();
-            throw new FriendlyException("That link returned HTTP " + status + ".", COMMON, null);
+            if ((status == 401 || status == 403) && !embedTried) {
+                AudioItem viaEmbed = tryInstagramEmbed(uri, originalUrl, pageMeta, format);
+                if (viaEmbed != null) return viaEmbed;
+            }
+            throw new FriendlyException("[" + format.label() + "] Platform ne HTTP " + status
+                + " diya (login/private/rate-limit ho sakta hai) — public link do ya thodi der baad try karo.", COMMON, null);
         }
 
         String contentType = response.headers().firstValue("content-type")
@@ -206,10 +212,17 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             String html = readLimited(response.body(), MAX_PAGE_BYTES);
             PageMetadata meta = merge(PageMetadataExtractor.extract(html, uri), pageMeta);
             if (meta.streamUrl() == null) {
-                // Login wall / private / DRM: never fake a track.
+                if (!embedTried) {
+                    AudioItem viaEmbed = tryInstagramEmbed(uri, originalUrl, meta, format);
+                    if (viaEmbed != null) return viaEmbed;
+                }
+                // Public page served metadata but no playable stream (verified
+                // 2026-12-22: Instagram reel page+embed expose og:title/image
+                // only, no og:video/video_url without login). Never fake a track.
                 String hint = switch (format.platform()) {
-                    case "instagram" -> "Instagram ne login wall dikhaya ya post private hai — "
-                        + "public reel/post ka link do, story/highlight aksar login mangti hai.";
+                    case "instagram" -> "Instagram is public link ka audio stream bina login ke "
+                        + "public page/embed me deta hi nahi (sirf title/thumbnail milta hai) — "
+                        + "isliye ye reel Noor me nahi baj sakti. Direct audio link do.";
                     case "facebook", "tiktok", "x", "reddit", "dailymotion" ->
                         format.platform() + " ne public stream nahi diya (login/private/blocked ho sakta hai).";
                     default -> "No playable audio found on that page (no og:audio/og:video/audio tag).";
@@ -224,12 +237,41 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             } catch (IllegalArgumentException e) {
                 throw new FriendlyException(e.getMessage(), COMMON, null);
             }
-            if (UrlFormat.detect(meta.streamUrl()).delegatedToNativeSource()) return null;
-            return resolve(streamUri, originalUrl, meta, depth + 1, format);
+            if (UrlFormat.detect(meta.streamUrl()).delegatedToNativeSource())
+                throw new FriendlyException("[" + format.label()
+                    + "] Page ke andar doosre platform ka stream hai — original link seedha do.", COMMON, null);
+            return resolve(streamUri, originalUrl, meta, depth + 1, format, embedTried);
         }
 
         response.body().close();
         throw new FriendlyException("That link is not audio or a web page with audio.", COMMON, null);
+    }
+
+    private static URI canonical(URI uri, UrlFormat format) {
+        if (!"instagram".equals(format.platform())) return uri;
+        try { return new URI(uri.getScheme(), uri.getHost(), uri.getPath(), null); }
+        catch (Exception e) { return uri; }
+    }
+
+    /** Public Instagram embed page fallback (no login/cookies). Null if N/A or no stream. */
+    private AudioItem tryInstagramEmbed(URI uri, String originalUrl, PageMetadata meta, UrlFormat format)
+            throws IOException, InterruptedException {
+        if (!config.instagramEmbedFallback || !"instagram".equals(format.platform())) return null;
+        String kind = switch (format.format()) {
+            case "reel" -> "reel"; case "post" -> "p"; case "tv" -> "tv"; default -> null;
+        };
+        if (kind == null) return null;
+        String[] parts = uri.getPath().split("/");
+        String code = parts.length > 0 ? parts[parts.length - 1] : "";
+        if (!code.matches("[A-Za-z0-9_-]+")) return null;
+        URI embed = URI.create("https://www.instagram.com/" + kind + "/" + code + "/embed/");
+        log.info("InstaLink trying public Instagram embed fallback for {}", format.label());
+        try {
+            return resolve(embed, originalUrl, meta, 0, format, true);
+        } catch (FriendlyException e) {
+            log.info("InstaLink embed fallback gave no stream: {}", e.getMessage());
+            return null;
+        }
     }
 
     /**
@@ -249,7 +291,7 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             if (redirect != null) {
                 URI next = streamUri.resolve(redirect);
                 UrlSafety.requirePublicHttpUrl(next.toString());
-                return resolve(next, originalUrl, meta, 1, UrlFormat.detect(next.toString()));
+                return resolve(next, originalUrl, meta, 1, UrlFormat.detect(next.toString()), true);
             }
             if (!HttpClientTools.isSuccessWithContent(status)) {
                 throw new FriendlyException("Stream returned HTTP " + status + ".", COMMON, null);
@@ -273,7 +315,7 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
                 URI next = streamUri.resolve(result.getReference().identifier);
                 UrlSafety.requirePublicHttpUrl(next.toString());
                 try {
-                    return resolve(next, originalUrl, meta, 1, UrlFormat.detect(next.toString()));
+                    return resolve(next, originalUrl, meta, 1, UrlFormat.detect(next.toString()), true);
                 } catch (Exception e) {
                     throw new FriendlyException("Playlist entry could not be loaded.", SUSPICIOUS, e);
                 }

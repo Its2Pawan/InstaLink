@@ -108,6 +108,41 @@ public class InstaLinkTest {
         check("youtube delegated flag", UrlFormat.detect("https://youtu.be/abc").delegatedToNativeSource(), true);
         check("instagram not delegated", UrlFormat.detect("https://www.instagram.com/reel/ABC/").delegatedToNativeSource(), false);
 
+
+        // --- v1.0.2 extractor fixes ---
+        m = PageMetadataExtractor.extract(
+            "{\"video_url\":\"https:\\/\\/cdn.example.com\\/v.mp4?oh=a\\u0026oe=b\"}",
+            URI.create("https://www.instagram.com/reel/ABC/"));
+        check("video_url json + u0026", m.streamUrl(), "https://cdn.example.com/v.mp4?oh=a&oe=b");
+        m = PageMetadataExtractor.extract(
+            "{\"video_versions\":[{\"url\":\"https:\\/\\/cdn.example.com\\/x.mp4\"}]}",
+            URI.create("https://example.com/p"));
+        check("video_versions json", m.streamUrl(), "https://cdn.example.com/x.mp4");
+        m = PageMetadataExtractor.extract(
+            "<meta property=\"og:video\" content=\"https://cdn.example.com/v.mp4\">"
+            + "<meta property=\"og:audio:secure_url\" content=\"https://cdn.example.com/a.mp3\">",
+            URI.create("https://example.com/p"));
+        check("audio secure wins over video", m.streamUrl(), "https://cdn.example.com/a.mp3");
+        m = PageMetadataExtractor.extract(
+            "<meta content='https://cdn.example.com/v.mp4?x=1&amp;y=2' property='og:video:secure_url'>",
+            URI.create("https://example.com/p"));
+        check("content-first single-quote og:video", m.streamUrl(), "https://cdn.example.com/v.mp4?x=1&y=2");
+        m = PageMetadataExtractor.extract(
+            "<video data-src=\"https://cdn.example.com/fake.mp3\" src=\"https://cdn.example.com/real.mp4\"></video>",
+            URI.create("https://example.com/p"));
+        check("video tag mp4, data-src ignored", m.streamUrl(), "https://cdn.example.com/real.mp4");
+        m = PageMetadataExtractor.extract(
+            "<meta property=\"og:title\" content=\"Fish &amp;amp; Chips &#8217;\">"
+            + "<meta property=\"og:audio\" content=\"https://cdn.example.com/a.mp3\">",
+            URI.create("https://example.com/p"));
+        check("entity decode once", m.title(), "Fish &amp; Chips \u2019");
+        m = PageMetadataExtractor.extract(
+            "<meta property=\"og:title\" content=\"The OG on Instagram\">"
+            + "<meta property=\"og:image\" content=\"https://cdn.example.com/t.jpg\">",
+            URI.create("https://www.instagram.com/reel/DhNsMavMKDQ/"));
+        check("ig public shell no stream (honest)", m.streamUrl(), null);
+        check("ig title still found", m.title(), "The OG on Instagram");
+
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
  * plugins:
  *   instalink:
  *     enabled: true
- *     user-agent: "InstaLink/1.0.0 (Its2Pawan)"
+ *     user-agent: "InstaLink/1.0.2 (Its2Pawan)"
  *     allow-hls: true
  *     allow-web-pages: true
  *     max-redirects: 5
@@ -25,12 +25,13 @@ import org.springframework.stereotype.Service;
 public class InstaLinkConfig {
 
     public boolean enabled = true;
-    public String userAgent = "InstaLink/1.0.0 (Its2Pawan; Lavalink plugin)";
+    public String userAgent = "InstaLink/1.0.2 (Its2Pawan; Lavalink plugin)";
     public boolean allowHls = true;
     public boolean allowWebPages = true;
     public int maxRedirects = 5;
     public int timeoutMs = 10_000;
     public boolean allowPrivateUrls = false;
+    public boolean instagramEmbedFallback = true;
 
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
@@ -42,6 +43,7 @@ public class InstaLinkConfig {
     public void setTimeoutMs(int timeoutMs) {
         this.timeoutMs = Math.max(1000, Math.min(timeoutMs, 60_000));
     }
+    public void setInstagramEmbedFallback(boolean v) { this.instagramEmbedFallback = v; }
     public void setAllowPrivateUrls(boolean allowPrivateUrls) {
         this.allowPrivateUrls = allowPrivateUrls;
         UrlSafety.allowPrivateUrls = allowPrivateUrls;
