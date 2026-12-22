@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.itspawan.instalink"
-version = "1.0.0"
+version = "1.0.1"
 
 lavalinkPlugin {
     name = "InstaLink"
@@ -44,6 +44,12 @@ dependencies {
 }
 
 tasks {
+    processResources {
+        // lavalink gradle plugin generates lavalink-plugins/InstaLink.properties
+        // and the same file exists in src/main/resources (for manual builds).
+        // Without this, Gradle 8.2 fails: "Entry ... is a duplicate".
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    }
     compileJava {
         options.encoding = "UTF-8"
     }
