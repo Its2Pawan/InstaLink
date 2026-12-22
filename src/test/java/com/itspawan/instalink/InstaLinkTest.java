@@ -143,6 +143,22 @@ public class InstaLinkTest {
         check("ig public shell no stream (honest)", m.streamUrl(), null);
         check("ig title still found", m.title(), "The OG on Instagram");
 
+        // --- v1.0.4 ---
+        m = PageMetadataExtractor.extract(
+            "<meta property=\"og:title\" content=\"The OG (@sarcastic_battubhai) \u2022 Instagram reel\">"
+            + "<meta property=\"og:video\" content=\"https://cdn.example.com/v.mp4\">",
+            URI.create("https://www.instagram.com/reel/DhNsMavMKDQ/"));
+        check("ig author from og:title", m.author(), "sarcastic_battubhai");
+        m = PageMetadataExtractor.extract(
+            "<meta property=\"og:video:duration\" content=\"0\">"
+            + "<meta property=\"og:video\" content=\"https://cdn.example.com/v.mp4\">",
+            URI.create("https://example.com/p"));
+        check("zero duration rejected", m.durationMs(), null);
+        m = PageMetadataExtractor.extract(
+            "{\"video_url\":\"blob:https://example.com/abc\"}",
+            URI.create("https://example.com/p"));
+        check("blob video_url rejected", m.streamUrl(), null);
+
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

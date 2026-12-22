@@ -96,12 +96,15 @@ public final class PageMetadataExtractor {
         }
         if (stream == null) {
             Matcher m = JSONLD_CONTENT_URL.matcher(html);
-            if (m.find()) stream = unescapeJson(m.group(1));
+            if (m.find() && usableStreamCandidate(unescapeJson(m.group(1))))
+                stream = unescapeJson(m.group(1));
         }
         if (stream == null) {
             for (Pattern pat : java.util.List.of(VIDEO_VERSIONS_URL, JSON_STREAM)) {
                 Matcher m = pat.matcher(html);
-                if (m.find()) { stream = unescapeJson(m.group(1)); break; }
+                if (m.find() && usableStreamCandidate(unescapeJson(m.group(1)))) {
+                    stream = unescapeJson(m.group(1)); break;
+                }
             }
         }
         if (stream == null && html.contains("&quot;")) {
@@ -129,6 +132,11 @@ public final class PageMetadataExtractor {
                     break;
                 }
             }
+        }
+        if (author == null && title != null) {
+            // Instagram og:title: "Name (@username) \u2022 Instagram reel"
+            Matcher m = Pattern.compile("\\(@([A-Za-z0-9._]+)\\)").matcher(title);
+            if (m.find()) author = m.group(1);
         }
         if (title == null) {
             Matcher m = TITLE_TAG.matcher(html);
@@ -229,10 +237,20 @@ public final class PageMetadataExtractor {
 
     private static Long parseSeconds(String value) {
         try {
-            return Math.round(Double.parseDouble(value.trim()) * 1000.0);
+            double s = Double.parseDouble(value.trim());
+            if (!Double.isFinite(s) || s <= 0) return null;
+            return Math.round(s * 1000.0);
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** Only http(s) or relative candidates; blob:/data:/javascript: never playable here. */
+    static boolean usableStreamCandidate(String v) {
+        if (v == null || v.isBlank()) return false;
+        String u = v.trim().toLowerCase(java.util.Locale.ROOT);
+        return !(u.startsWith("blob:") || u.startsWith("data:")
+            || u.startsWith("javascript:"));
     }
 
     static Long parseIsoDuration(String value) {

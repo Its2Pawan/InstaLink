@@ -35,8 +35,10 @@ public class InstaLinkTrack extends DelegatedAudioTrack {
                          MediaContainerDescriptor containerDescriptor,
                          InstaLinkSourceManager sourceManager) {
         super(normalize(trackInfo));
-        this.containerDescriptor = containerDescriptor;
-        this.sourceManager = sourceManager;
+        this.containerDescriptor = java.util.Objects.requireNonNull(
+            containerDescriptor, "containerDescriptor");
+        this.sourceManager = java.util.Objects.requireNonNull(
+            sourceManager, "sourceManager");
     }
 
     /**
@@ -51,8 +53,8 @@ public class InstaLinkTrack extends DelegatedAudioTrack {
         if (identifier == null) {
             throw new IllegalArgumentException("track identifier is blank");
         }
-        String title = blankToNull(info.title);
-        String author = blankToNull(info.author);
+        String title = truncate(blankToNull(info.title));
+        String author = truncate(blankToNull(info.author));
         String uri = blankToNull(info.uri);
         if (title != null && author != null && uri != null
                 && identifier.equals(info.identifier)) {
@@ -69,6 +71,11 @@ public class InstaLinkTrack extends DelegatedAudioTrack {
             blankToNull(info.isrc));
     }
 
+    /** writeUTF has a 64KB limit; cap display fields (never identifier). */
+    private static String truncate(String v) {
+        return v == null || v.length() <= 200 ? v : v.substring(0, 200);
+    }
+
     private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v.trim();
     }
@@ -82,9 +89,19 @@ public class InstaLinkTrack extends DelegatedAudioTrack {
         // Re-check SSRF safety at play time: DNS may have changed since load.
         URI streamUrl = UrlSafety.requirePublicHttpUrl(trackInfo.identifier);
         try (HttpInterface httpInterface = sourceManager.getHttpInterface()) {
-            log.debug("InstaLink starting stream: {}", streamUrl);
+            // Never log the signed query string of a CDN stream URL.
+            log.debug("InstaLink starting stream: {}://{}{}",
+                streamUrl.getScheme(), streamUrl.getHost(), streamUrl.getPath());
             try (PersistentHttpStream inputStream = new PersistentHttpStream(
                     httpInterface, streamUrl, Units.CONTENT_LENGTH_UNKNOWN)) {
+                int status = inputStream.checkStatusCode();
+                if (status < 200 || status >= 300) {
+                    throw new com.sedmelluq.discord.lavaplayer.tools.FriendlyException(
+                        "Stream link expired or blocked (HTTP " + status
+                            + ") — link dobara play karo, fresh stream milega.",
+                        com.sedmelluq.discord.lavaplayer.tools.FriendlyException.Severity.COMMON,
+                        null);
+                }
                 processDelegate(
                     (InternalAudioTrack) containerDescriptor.createTrack(trackInfo, inputStream),
                     localExecutor);

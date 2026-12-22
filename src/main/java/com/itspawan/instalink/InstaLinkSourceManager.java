@@ -324,9 +324,17 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
         }
 
         AudioTrackInfo probed = result.getTrackInfo();
-        boolean isStream = probed.isStream
-            || (probed.length == Units.CONTENT_LENGTH_UNKNOWN && meta.durationMs() == null);
-        long length = meta.durationMs() != null ? meta.durationMs() : probed.length;
+        // Consistent length/isStream pair (v1.0.4): probed finite duration
+        // wins, page duration only as fallback; live/unknown => stream with
+        // DURATION_UNKNOWN. Never length<=0 or MAX_VALUE with isStream=false
+        // (clients like Kazagumo treat length 0 as not-ready and mirror to
+        // ytsearch; a fake finite length corrupts progress/seek).
+        boolean probedFinite = probed.length > 0
+            && probed.length != Long.MAX_VALUE;
+        boolean metaFinite = meta.durationMs() != null && meta.durationMs() > 0;
+        boolean isStream = probed.isStream || (!probedFinite && !metaFinite);
+        long length = isStream ? Long.MAX_VALUE
+            : (probedFinite ? probed.length : meta.durationMs());
 
         // Defaults applied AFTER firstNonBlank: it rejects the Lavaplayer
         // sentinels "Unknown title"/"Unknown artist", so passing them as

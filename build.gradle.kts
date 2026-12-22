@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.itspawan.instalink"
-version = "1.0.3"
+version = "1.0.4"
 
 lavalinkPlugin {
     name = "InstaLink"
@@ -59,6 +59,11 @@ tasks {
     }
     compileJava {
         options.encoding = "UTF-8"
+    }
+    register<JavaExec>("unitTest") {
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass.set("com.itspawan.instalink.InstaLinkTest")
+        dependsOn(named("testClasses"))
     }
     register<JavaExec>("encodeTest") {
         classpath = sourceSets.test.get().runtimeClasspath

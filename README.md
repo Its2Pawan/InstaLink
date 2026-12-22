@@ -6,7 +6,7 @@ stream Discord par bajne ke liye Lavalink ko deta hai. Noor music bot
 ke liye banaya gaya hai.
 
 **Author / owner: Its2Pawan** · Package: `com.itspawan.instalink` ·
-Source name: `instalink` · Version: 1.0.3 · Lavalink API: 4.0.6
+Source name: `instalink` · Version: 1.0.4 · Lavalink API: 4.0.6
 
 ## Kaise kaam karta hai
 
@@ -67,7 +67,7 @@ release/tag banao, phir Lavalink khud download kar lega:
 ```yml
 lavalink:
   plugins:
-    - dependency: "com.github.Its2Pawan:InstaLink:1.0.3"
+    - dependency: "com.github.Its2Pawan:InstaLink:1.0.4"
       repository: "https://jitpack.io"
 ```
 
@@ -84,7 +84,7 @@ lavalink:
 plugins:
   instalink:
     enabled: true
-    user-agent: "InstaLink/1.0.3 (Its2Pawan; Lavalink plugin)"
+    user-agent: "InstaLink/1.0.4 (Its2Pawan; Lavalink plugin)"
     allow-hls: true
     allow-web-pages: true
     max-redirects: 5
@@ -119,7 +119,7 @@ Note: `gradle/wrapper/gradle-wrapper.jar` binary hai, is repo me commit
 nahi hai — upar wali command se ban jayega. JitPack build `jitpack.yml`
 se SDKMAN Gradle 8.2 use karta hai, wrapper jar ki zaroorat nahi.
 
-Gradle plugin (`dev.arbjerg.lavalink.gradle-plugin` 1.0.35) manifest
+Gradle plugin (`dev.arbjerg.lavalink.gradle-plugin` 1.0.45) manifest
 `lavalink-plugins/InstaLink.properties` generate karta hai
 (name / version / path=com.itspawan.instalink).
 
@@ -153,3 +153,26 @@ Gradle plugin (`dev.arbjerg.lavalink.gradle-plugin` 1.0.35) manifest
 
 MIT — © Its2Pawan. Sirf wahi content bajao jiska tumhare paas
 adhikar hai; platform ke terms ka dhyan rakho.
+
+## Noor / Kazagumo note (v1.0.4)
+
+Kazagumo only directly plays sources in its hardcoded `SupportedSources`
+allowlist; `instalink` is not in it, so it mirrors the track to
+`ytsearch:<author> - <title>` and never plays the encoded InstaLink track
+(metadata shows, no audio). Fix in Noor's Kazagumo config:
+
+```js
+const kazagumo = new Kazagumo({
+  defaultSearchEngine: 'youtube',
+  sourceForceResolve: ['instalink'],
+  trackResolver: async function () {   // not an arrow function
+    if (this.sourceName?.toLowerCase() !== 'instalink') return false;
+    this.realUri = this.uri ?? this.realUri;
+    return true; // encoded track is playable as-is; skip ytsearch
+  },
+}, connector, nodes, { /* existing Shoukaku options */ });
+```
+
+Also render Lavalink `loadType: "error"` messages to the user instead of a
+generic "No results found" — InstaLink errors explain exactly why a link
+cannot play (e.g. Instagram serving no public stream without login).
