@@ -34,9 +34,43 @@ public class InstaLinkTrack extends DelegatedAudioTrack {
     public InstaLinkTrack(AudioTrackInfo trackInfo,
                          MediaContainerDescriptor containerDescriptor,
                          InstaLinkSourceManager sourceManager) {
-        super(trackInfo);
+        super(normalize(trackInfo));
         this.containerDescriptor = containerDescriptor;
         this.sourceManager = sourceManager;
+    }
+
+    /**
+     * Lavaplayer encodeTrack writeUTFs title/author/identifier directly:
+     * null there NPEs at encode time (live v1.0.2 bug: author fallback
+     * "Unknown artist" was filtered out upstream, leaving null).
+     * uri/artworkUrl/isrc are writeNullableText, so null stays null.
+     */
+    static AudioTrackInfo normalize(AudioTrackInfo info) {
+        if (info == null) throw new IllegalArgumentException("trackInfo is null");
+        String identifier = blankToNull(info.identifier);
+        if (identifier == null) {
+            throw new IllegalArgumentException("track identifier is blank");
+        }
+        String title = blankToNull(info.title);
+        String author = blankToNull(info.author);
+        String uri = blankToNull(info.uri);
+        if (title != null && author != null && uri != null
+                && identifier.equals(info.identifier)) {
+            return info;
+        }
+        return new AudioTrackInfo(
+            title != null ? title : "Unknown title",
+            author != null ? author : "Unknown artist",
+            info.length,
+            identifier,
+            info.isStream,
+            uri != null ? uri : identifier,
+            blankToNull(info.artworkUrl),
+            blankToNull(info.isrc));
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     public MediaContainerDescriptor getContainerDescriptor() {

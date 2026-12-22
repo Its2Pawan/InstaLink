@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.itspawan.instalink"
-version = "1.0.2"
+version = "1.0.3"
 
 lavalinkPlugin {
     name = "InstaLink"
@@ -42,6 +42,12 @@ dependencies {
     compileOnly("org.slf4j:slf4j-api:2.0.13")
     compileOnly("org.jetbrains:annotations:24.1.0")
     compileOnly("org.apache.httpcomponents:httpclient:4.5.14")
+    // Encode regression test (plain-main, run: ./gradlew encodeTest)
+    testImplementation("dev.arbjerg:lavaplayer:2.2.7")
+    testImplementation("org.slf4j:slf4j-api:2.0.13")
+    testImplementation("org.springframework.boot:spring-boot:3.3.0")
+    testImplementation("org.springframework:spring-context:6.1.9")
+    testImplementation("org.apache.httpcomponents:httpclient:4.5.14")
 }
 
 tasks {
@@ -53,6 +59,11 @@ tasks {
     }
     compileJava {
         options.encoding = "UTF-8"
+    }
+    register<JavaExec>("encodeTest") {
+        classpath = sourceSets.test.get().runtimeClasspath
+        mainClass.set("com.itspawan.instalink.InstaLinkEncodeTest")
+        dependsOn(named("testClasses"))
     }
     jar {
         manifest {

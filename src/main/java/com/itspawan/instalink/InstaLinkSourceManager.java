@@ -328,13 +328,20 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             || (probed.length == Units.CONTENT_LENGTH_UNKNOWN && meta.durationMs() == null);
         long length = meta.durationMs() != null ? meta.durationMs() : probed.length;
 
+        // Defaults applied AFTER firstNonBlank: it rejects the Lavaplayer
+        // sentinels "Unknown title"/"Unknown artist", so passing them as
+        // candidates returned null -> encodeTrack writeUTF NPE (v1.0.2 bug).
+        // title/author/identifier are writeUTF (null-unsafe); uri/artworkUrl/
+        // isrc are writeNullableText (null-safe, keep null when unknown).
+        String title = firstNonBlank(meta.title(), probed.title, titleFromUrl(streamUri));
+        String author = firstNonBlank(meta.author(), probed.author);
         AudioTrackInfo info = new AudioTrackInfo(
-            firstNonBlank(meta.title(), probed.title, titleFromUrl(streamUri)),
-            firstNonBlank(meta.author(), probed.author, "Unknown artist"),
+            title != null ? title : "Unknown title",
+            author != null ? author : "Unknown artist",
             length,
             streamUri.toString(),          // identifier = playable stream
             isStream,
-            originalUrl,                    // uri = link the user pasted
+            firstNonBlank(originalUrl, streamUri.toString()),
             firstNonBlank(meta.artworkUrl(), probed.artworkUrl),
             probed.isrc);
         return new InstaLinkTrack(info, result.getContainerDescriptor(), this);
