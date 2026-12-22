@@ -1,0 +1,31 @@
+# Lavalink application.yml — InstaLink plugin by Its2Pawan
+server:
+  port: 2333
+  address: 0.0.0.0
+
+lavalink:
+  server:
+    password: "change-this-password"
+    sources:
+      youtube: true
+      soundcloud: true
+      bandcamp: true
+      twitch: true
+      vimeo: true
+      nico: true
+      http: true
+      local: false
+  # JitPack se install karna ho to (GitHub par publish ke baad):
+  # plugins:
+  #   - dependency: "com.github.Its2Pawan:InstaLink:1.0.0"
+  #     repository: "https://jitpack.io"
+
+plugins:
+  instalink:
+    enabled: true
+    user-agent: "InstaLink/1.0.0 (Its2Pawan; Lavalink plugin)"
+    allow-hls: true
+    allow-web-pages: true
+    max-redirects: 5
+    timeout-ms: 10000
+    allow-private-urls: false

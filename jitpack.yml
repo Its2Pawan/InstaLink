@@ -1,0 +1,8 @@
+jdk:
+  - openjdk17
+before_install:
+  # gradle-wrapper.jar is a binary and is not committed via snapshot push,
+  # so install the same Gradle version (8.2) through SDKMAN on JitPack.
+  - sdk install gradle 8.2
+install:
+  - gradle clean publishToMavenLocal
