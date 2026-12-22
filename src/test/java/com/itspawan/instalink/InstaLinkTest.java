@@ -1,0 +1,114 @@
+package com.itspawan.instalink;
+
+import java.net.URI;
+
+/** Plain-main tests (no JUnit needed): java -cp ... com.itspawan.instalink.InstaLinkTest */
+public class InstaLinkTest {
+
+    private static int passed = 0, failed = 0;
+
+    private static void check(String name, Object actual, Object expected) {
+        boolean ok = expected == null ? actual == null : expected.equals(actual);
+        System.out.println((ok ? "PASS " : "FAIL ") + name
+            + (ok ? "" : " expected=" + expected + " actual=" + actual));
+        if (ok) passed++; else failed++;
+    }
+
+    private static void checkThrows(String name, Runnable r) {
+        try {
+            r.run();
+            System.out.println("FAIL " + name + " (no exception)");
+            failed++;
+        } catch (IllegalArgumentException e) {
+            System.out.println("PASS " + name + " (" + e.getMessage() + ")");
+            passed++;
+        }
+    }
+
+    public static void main(String[] args) {
+        // --- og:audio page ---
+        String og = """
+            <html><head>
+            <meta property="og:title" content="My Song &amp; More">
+            <meta property="og:image" content="/cover.jpg">
+            <meta property="og:audio" content="https://cdn.example.com/song.mp3">
+            <meta property="music:duration" content="213">
+            </head></html>""";
+        PageMetadata m = PageMetadataExtractor.extract(og, URI.create("https://example.com/track/1"));
+        check("og stream", m.streamUrl(), "https://cdn.example.com/song.mp3");
+        check("og title", m.title(), "My Song & More");
+        check("og artwork resolved", m.artworkUrl(), "https://example.com/cover.jpg");
+        check("og duration", m.durationMs(), 213_000L);
+
+        // --- JSON-LD page ---
+        String jsonld = """
+            <script type="application/ld+json">
+            {"@type":"AudioObject","name":"Podcast Ep 1",
+             "contentUrl":"https:\\/\\/media.example.com\\/ep1.m4a","duration":"PT32M10S"}
+            </script>""";
+        m = PageMetadataExtractor.extract(jsonld, URI.create("https://example.com/ep1"));
+        check("jsonld stream", m.streamUrl(), "https://media.example.com/ep1.m4a");
+        check("jsonld title", m.title(), "Podcast Ep 1");
+        check("jsonld duration", m.durationMs(), 1_930_000L);
+
+        // --- audio tag page, relative src ---
+        String audioTag = "<title>Radio Page</title><audio controls src=\"stream/live.m3u8\"></audio>";
+        m = PageMetadataExtractor.extract(audioTag, URI.create("https://radio.example.com/listen/"));
+        check("audio tag stream", m.streamUrl(), "https://radio.example.com/listen/stream/live.m3u8");
+        check("title tag", m.title(), "Radio Page");
+
+        // --- no audio on page ---
+        m = PageMetadataExtractor.extract("<title>Blog</title><p>hi</p>",
+            URI.create("https://example.com/blog"));
+        check("no stream", m.streamUrl(), null);
+
+        // --- SSRF guard ---
+        checkThrows("block localhost", () -> UrlSafety.requirePublicHttpUrl("http://localhost:2333/x.mp3"));
+        checkThrows("block 127.0.0.1", () -> UrlSafety.requirePublicHttpUrl("http://127.0.0.1/x.mp3"));
+        checkThrows("block private 192.168", () -> UrlSafety.requirePublicHttpUrl("http://192.168.1.1/x.mp3"));
+        checkThrows("block metadata IP", () -> UrlSafety.requirePublicHttpUrl("http://169.254.169.254/latest/meta-data/"));
+        checkThrows("block file scheme", () -> UrlSafety.requirePublicHttpUrl("file:///etc/passwd"));
+        check("allow public", UrlSafety.requirePublicHttpUrl("https://example.com/song.mp3").getHost(),
+            "example.com");
+        check("icy converted", UrlSafety.requirePublicHttpUrl("icy://example.com:8000/stream").getScheme(),
+            "http");
+
+        // --- delegated hosts ---
+        check("youtube delegated", UrlSafety.isDelegatedHost("www.youtube.com"), true);
+        check("spotify delegated", UrlSafety.isDelegatedHost("open.spotify.com"), true);
+        check("example not delegated", UrlSafety.isDelegatedHost("cdn.example.com"), false);
+
+        // --- URL format self-identification ---
+        String[][] formats = {
+            {"https://www.instagram.com/reel/ABC123/", "instagram/reel"},
+            {"https://www.instagram.com/p/ABC123/", "instagram/post"},
+            {"https://www.instagram.com/stories/user/123/", "instagram/story"},
+            {"https://www.instagram.com/stories/highlights/123/", "instagram/highlight"},
+            {"https://www.instagram.com/tv/ABC123/", "instagram/tv"},
+            {"https://www.facebook.com/watch?v=123", "facebook/video"},
+            {"https://www.facebook.com/reel/123", "facebook/reel"},
+            {"https://fb.watch/abc/", "facebook/video"},
+            {"https://www.tiktok.com/@user/video/123", "tiktok/video"},
+            {"https://vm.tiktok.com/abc/", "tiktok/short-link"},
+            {"https://x.com/user/status/123", "x/status"},
+            {"https://twitter.com/user/status/123", "x/status"},
+            {"https://www.reddit.com/r/music/comments/abc/title/", "reddit/post"},
+            {"https://www.dailymotion.com/video/x123", "dailymotion/video"},
+            {"https://dai.ly/x123", "dailymotion/video"},
+            {"https://soundcloud.com/user/track", "soundcloud/track"},
+            {"https://artist.bandcamp.com/track/song", "bandcamp/track"},
+            {"https://www.twitch.tv/user/clip/abc", "twitch/clip"},
+            {"https://vimeo.com/123", "vimeo/video"},
+            {"https://example.com/song.mp3", "direct/audio-file"},
+            {"https://example.com/live.m3u8", "hls/hls-stream"},
+            {"icy://radio.example.com:8000/stream", "radio/icy-stream"},
+            {"https://example.com/blog/post", "web/webpage"},
+        };
+        for (String[] f : formats) check("format " + f[0], UrlFormat.detect(f[0]).label(), f[1]);
+        check("youtube delegated flag", UrlFormat.detect("https://youtu.be/abc").delegatedToNativeSource(), true);
+        check("instagram not delegated", UrlFormat.detect("https://www.instagram.com/reel/ABC/").delegatedToNativeSource(), false);
+
+        System.out.println("\n" + passed + " passed, " + failed + " failed");
+        if (failed > 0) System.exit(1);
+    }
+}
