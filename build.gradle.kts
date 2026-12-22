@@ -65,12 +65,6 @@ tasks {
     }
 }
 
-// Required for JitPack: jitpack.yml runs `gradle clean publishToMavenLocal`,
-// which only exists when maven-publish is applied with a publication.
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            from(components["java"])
-        }
-    }
-}
+// JitPack note: jitpack.yml runs `gradle clean publishToMavenLocal`.
+// The lavalink gradle plugin already creates the "maven" publication;
+// applying `maven-publish` above is what provides the publish tasks.
