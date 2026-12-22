@@ -36,15 +36,11 @@ public record UrlFormat(String platform, String format, boolean delegatedToNativ
         if (PageMetadataExtractor.looksLikeAudio(rawUrl))
             return new UrlFormat("direct", "audio-file", false);
 
-        if (hostEquals(host, "instagram.com")) {
-            if (path.startsWith("/reel/") || path.startsWith("/reels/"))
-                return new UrlFormat("instagram", "reel", false);
-            if (path.startsWith("/p/")) return new UrlFormat("instagram", "post", false);
-            if (path.startsWith("/stories/highlights/") || path.contains("/highlights/"))
-                return new UrlFormat("instagram", "highlight", false);
-            if (path.startsWith("/stories/")) return new UrlFormat("instagram", "story", false);
-            if (path.startsWith("/tv/")) return new UrlFormat("instagram", "tv", false);
-            return new UrlFormat("instagram", "page", false);
+        if (InstagramUrl.isInstagramHost(host)) {
+            // All preset Instagram formats (v1.0.5): reel/post/tv/story/
+            // story-tray/highlight/profile/share/audio-page/page.
+            InstagramUrl ig = InstagramUrl.parse(rawUrl);
+            return new UrlFormat("instagram", ig != null ? ig.format() : "page", false);
         }
         if (hostEquals(host, "facebook.com") || hostEquals(host, "fb.watch")
                 || hostEquals(host, "fb.com")) {

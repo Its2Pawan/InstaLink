@@ -159,6 +159,56 @@ public class InstaLinkTest {
             URI.create("https://example.com/p"));
         check("blob video_url rejected", m.streamUrl(), null);
 
+
+        // --- v1.0.5 Instagram preset formats + canonical ---
+        String[][] igFormats = {
+            {"https://www.instagram.com/reel/ABC123/?igsh=xyz&utm_source=ig_web_copy_link", "instagram/reel", "https://www.instagram.com/reel/ABC123/"},
+            {"https://www.instagram.com/reels/ABC123/", "instagram/reel", "https://www.instagram.com/reel/ABC123/"},
+            {"https://instagram.com/p/ABC123", "instagram/post", "https://www.instagram.com/p/ABC123/"},
+            {"https://m.instagram.com/tv/ABC123/?igsh=x", "instagram/tv", "https://www.instagram.com/tv/ABC123/"},
+            {"https://www.instagram.com/stories/gtaravji/4057582939099499042?utm_source=ig_story_item_share&knvt=MWVp", "instagram/story", "https://www.instagram.com/stories/gtaravji/4057582939099499042/"},
+            {"https://www.instagram.com/story/gtaravji/4057582939099499042/", "instagram/story", "https://www.instagram.com/stories/gtaravji/4057582939099499042/"},
+            {"https://www.instagram.com/stories/lucky_bhai_2_30/", "instagram/story-tray", "https://www.instagram.com/stories/lucky_bhai_2_30/"},
+            {"https://www.instagram.com/stories/highlights/179123456/", "instagram/highlight", "https://www.instagram.com/stories/highlights/179123456/"},
+            {"https://www.instagram.com/s/aGlnaGxpZ2h0/", "instagram/highlight", "https://www.instagram.com/stories/highlights/aGlnaGxpZ2h0/"},
+            {"https://www.instagram.com/its2pawan/", "instagram/profile", "https://www.instagram.com/its2pawan/"},
+            {"https://www.instagram.com/Its2Pawan/reels/", "instagram/profile", "https://www.instagram.com/its2pawan/"},
+            {"https://www.instagram.com/share/reel/ABC123/?igsh=x", "instagram/share", "https://www.instagram.com/share/reel/ABC123/"},
+            {"https://www.instagram.com/share/ABC123/", "instagram/share", "https://www.instagram.com/share/ABC123/"},
+            {"https://www.instagram.com/its2pawan/reel/ABC123/", "instagram/reel", "https://www.instagram.com/reel/ABC123/"},
+            {"https://www.instagram.com/its2pawan/p/ABC123/", "instagram/post", "https://www.instagram.com/p/ABC123/"},
+            {"https://instagr.am/p/ABC123/", "instagram/post", "https://www.instagram.com/p/ABC123/"},
+            {"https://www.instagram.com/reels/audio/123456/", "instagram/audio-page", "https://www.instagram.com/reels/audio/123456/"},
+            {"https://www.instagram.com/explore/", "instagram/page", "https://www.instagram.com/explore/"},
+            {"https://www.instagram.com/reel/", "instagram/page", "https://www.instagram.com/reel/"},
+            {"https://l.instagram.com/?u=https%3A%2F%2Fwww.instagram.com%2Freel%2FABC123%2F%3Figsh%3Dx&e=abc", "instagram/reel", "https://www.instagram.com/reel/ABC123/"},
+        };
+        for (String[] f : igFormats) {
+            check("ig format " + f[0], UrlFormat.detect(f[0]).label(), f[1]);
+            check("ig canonical " + f[0], InstagramUrl.parse(f[0]).canonical().toString(), f[2]);
+        }
+        InstagramUrl story = InstagramUrl.parse(
+            "https://www.instagram.com/stories/gtaravji/4057582939099499042?utm_source=x");
+        check("story username", story.username(), "gtaravji");
+        check("story id", story.code(), "4057582939099499042");
+        check("story fetchable", story.fetchable(), true);
+        check("story no embed", story.embedKind(), null);
+        check("story error names user+id",
+            story.storyError("HTTP 404").contains("@gtaravji")
+                && story.storyError("HTTP 404").contains("4057582939099499042"), true);
+        check("profile not fetchable",
+            InstagramUrl.parse("https://www.instagram.com/its2pawan/").fetchable(), false);
+        check("profile error honest",
+            InstagramUrl.parse("https://www.instagram.com/its2pawan/")
+                .preFetchError().contains("@its2pawan"), true);
+        check("highlight not fetchable",
+            InstagramUrl.parse("https://www.instagram.com/stories/highlights/123/").fetchable(), false);
+        check("lookalike host not ig", InstagramUrl.parse("https://instagram.com.evil.com/reel/ABC/"), null);
+        check("non-ig canonical untouched",
+            InstaLinkSourceManager.canonical(URI.create("https://www.facebook.com/watch?v=123"),
+                UrlFormat.detect("https://www.facebook.com/watch?v=123")).toString(),
+            "https://www.facebook.com/watch?v=123");
+
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

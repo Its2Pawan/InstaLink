@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
  * plugins:
  *   instalink:
  *     enabled: true
- *     user-agent: "InstaLink/1.0.4 (Its2Pawan)"
+ *     user-agent: "InstaLink/1.0.5 (Its2Pawan)"
  *     allow-hls: true
  *     allow-web-pages: true
  *     max-redirects: 5
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class InstaLinkConfig {
 
     public boolean enabled = true;
-    public String userAgent = "InstaLink/1.0.4 (Its2Pawan; Lavalink plugin)";
+    public String userAgent = "InstaLink/1.0.5 (Its2Pawan; Lavalink plugin)";
     public boolean allowHls = true;
     public boolean allowWebPages = true;
     public int maxRedirects = 5;

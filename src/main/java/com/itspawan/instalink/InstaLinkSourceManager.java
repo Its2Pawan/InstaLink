@@ -121,8 +121,14 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             return null; // YouTube/Spotify/SoundCloud/... native source handles it better
         }
 
+        InstagramUrl ig = InstagramUrl.parse(identifier);
+        if (ig != null && !ig.fetchable()) {
+            throw new FriendlyException(ig.preFetchError(), COMMON, null);
+        }
+        URI fetchUri = ig != null ? ig.canonical() : uri;
+        String original = ig != null ? ig.canonical().toString() : identifier;
         try {
-            return resolve(canonical(uri, format), identifier, PageMetadata.empty(), 0, format, false);
+            return resolve(fetchUri, original, PageMetadata.empty(), 0, format, false);
         } catch (FriendlyException e) {
             throw e;
         } catch (Exception e) {
@@ -159,12 +165,35 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
             response.body().close();
             if (location == null) throw new FriendlyException("Redirect without location.", COMMON, null);
             URI next = uri.resolve(location);
+            InstagramUrl nextIg = InstagramUrl.parse(next.toString());
+            if (nextIg != null) {
+                String np = next.getPath() == null ? "" : next.getPath();
+                if (np.startsWith("/accounts/login")) {
+                    InstagramUrl cur = InstagramUrl.parse(originalUrl);
+                    if (cur != null && cur.format().equals("story"))
+                        throw new FriendlyException(cur.storyError("login wall"), COMMON, null);
+                    throw new FriendlyException("[" + format.label()
+                        + "] Instagram login wall de raha hai — bina login ke public stream nahi milta. "
+                        + "Direct audio link do.", COMMON, null);
+                }
+                if (!nextIg.fetchable())
+                    throw new FriendlyException(nextIg.preFetchError(), COMMON, null);
+                // Share links land here: re-detect final format so embed
+                // fallback + error hints match the real media type.
+                return resolve(nextIg.canonical(), nextIg.canonical().toString(),
+                    pageMeta, depth + 1,
+                    new UrlFormat("instagram", nextIg.format(), false), embedTried);
+            }
             return resolve(next, originalUrl, pageMeta, depth + 1, format, embedTried);
         }
         if (status == 404 || status == 410) {
             response.body().close();
+            InstagramUrl ig404 = InstagramUrl.parse(originalUrl);
+            if (ig404 != null && ig404.format().equals("story"))
+                throw new FriendlyException(ig404.storyError("HTTP " + status), COMMON, null);
             throw new FriendlyException("[" + format.label() + "] Link nahi mila (HTTP "
-                + status + ") — post delete ya private ho sakta hai, public link check karo.", COMMON, null);
+                + status + ") — delete/private/expire ho sakta hai, bina login confirm nahi ho sakta. "
+                + "Public link check karo.", COMMON, null);
         }
         if (status < 200 || status >= 300) {
             response.body().close();
@@ -172,6 +201,9 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
                 AudioItem viaEmbed = tryInstagramEmbed(uri, originalUrl, pageMeta, format);
                 if (viaEmbed != null) return viaEmbed;
             }
+            InstagramUrl ig403 = InstagramUrl.parse(originalUrl);
+            if (ig403 != null && ig403.format().equals("story"))
+                throw new FriendlyException(ig403.storyError("HTTP " + status), COMMON, null);
             throw new FriendlyException("[" + format.label() + "] Platform ne HTTP " + status
                 + " diya (login/private/rate-limit ho sakta hai) — public link do ya thodi der baad try karo.", COMMON, null);
         }
@@ -219,10 +251,21 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
                 // Public page served metadata but no playable stream (verified
                 // 2026-12-22: Instagram reel page+embed expose og:title/image
                 // only, no og:video/video_url without login). Never fake a track.
+                InstagramUrl igMeta = InstagramUrl.parse(originalUrl);
+                if (igMeta != null && igMeta.format().equals("story")) {
+                    String t = meta.title();
+                    throw new FriendlyException(igMeta.storyError(
+                        t != null && !t.toLowerCase(Locale.ROOT).contains("login")
+                            ? "title mila: " + t : null), COMMON, null);
+                }
+                String noun = switch (format.format()) {
+                    case "reel" -> "reel"; case "post" -> "post"; case "tv" -> "video";
+                    case "story" -> "story"; default -> "link";
+                };
                 String hint = switch (format.platform()) {
                     case "instagram" -> "Instagram is public link ka audio stream bina login ke "
                         + "public page/embed me deta hi nahi (sirf title/thumbnail milta hai) — "
-                        + "isliye ye reel Noor me nahi baj sakti. Direct audio link do.";
+                        + "isliye ye " + noun + " Noor me nahi baj sakti. Direct audio link do.";
                     case "facebook", "tiktok", "x", "reddit", "dailymotion" ->
                         format.platform() + " ne public stream nahi diya (login/private/blocked ho sakta hai).";
                     default -> "No playable audio found on that page (no og:audio/og:video/audio tag).";
@@ -247,23 +290,20 @@ public class InstaLinkSourceManager extends ProbingAudioSourceManager {
         throw new FriendlyException("That link is not audio or a web page with audio.", COMMON, null);
     }
 
-    private static URI canonical(URI uri, UrlFormat format) {
-        if (!"instagram".equals(format.platform())) return uri;
-        try { return new URI(uri.getScheme(), uri.getHost(), uri.getPath(), null); }
-        catch (Exception e) { return uri; }
+    static URI canonical(URI uri, UrlFormat format) {
+        InstagramUrl ig = InstagramUrl.parse(uri.toString());
+        return ig != null ? ig.canonical() : uri;
     }
 
     /** Public Instagram embed page fallback (no login/cookies). Null if N/A or no stream. */
     private AudioItem tryInstagramEmbed(URI uri, String originalUrl, PageMetadata meta, UrlFormat format)
             throws IOException, InterruptedException {
         if (!config.instagramEmbedFallback || !"instagram".equals(format.platform())) return null;
-        String kind = switch (format.format()) {
-            case "reel" -> "reel"; case "post" -> "p"; case "tv" -> "tv"; default -> null;
-        };
-        if (kind == null) return null;
-        String[] parts = uri.getPath().split("/");
-        String code = parts.length > 0 ? parts[parts.length - 1] : "";
-        if (!code.matches("[A-Za-z0-9_-]+")) return null;
+        InstagramUrl ig = InstagramUrl.parse(originalUrl);
+        if (ig == null) ig = InstagramUrl.parse(uri.toString());
+        String kind = ig != null ? ig.embedKind() : null;
+        if (kind == null || ig.code() == null) return null;
+        String code = ig.code();
         URI embed = URI.create("https://www.instagram.com/" + kind + "/" + code + "/embed/");
         log.info("InstaLink trying public Instagram embed fallback for {}", format.label());
         try {
